@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:webnexa-mobile/core/router/app_router.dart';
+import 'package:webnexa-mobile/core/supabase/supabase_config.dart';
 
-void main() {
+void main() async {
+  // Initialize Supabase first
+  await initSupabase();
+
+  // Run the app
   runApp(const WebNexaApp());
 }
 
