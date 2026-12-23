@@ -1,0 +1,5 @@
+packages:
+  - "webnexa-mobile"
+  - "webnexa-admin"
+  - "webnexa-websites"
+  - "webnexa-ts"

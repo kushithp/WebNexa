@@ -1,0 +1,14 @@
+/* Tailwind imports and custom styles */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Custom properties */
+:root {
+  --primary: #101D36;
+  --secondary: #4263EB;
+  --accent: #A5B4FC;
+  --light: #F5F7FB;
+}
+
+/* Restaurant-specific custom styles will go here */

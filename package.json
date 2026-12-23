@@ -1,0 +1,18 @@
+{
+  "name": "webnexa-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "webnexa-mobile",
+    "webnexa-admin",
+    "webnexa-websites",
+    "webnexa-ts"
+  ],
+  "scripts": {
+    "dev:mobile": "pnpm --filter webnexa-mobile run dev",
+    "dev:admin": "pnpm --filter webnexa-admin run dev",
+    "dev:websites": "pnpm --filter webnexa-websites run dev",
+    "dev": "pnpm -r dev",
+    "build": "pnpm -r build"
+  }
+}
