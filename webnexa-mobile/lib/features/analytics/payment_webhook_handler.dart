@@ -102,12 +102,38 @@ class PaymentWebhookHandler {
       final eventType = eventJson['type'] as String?;
       final dataObj = eventJson['data']['object'] as Map<String, dynamic>;
 
-      // Common fields across payment providers
-      final externalId =
-          dataObj['id'] as String? ?? dataObj['payment_intent'] as String?;
-      final amount =
-          ((dataObj['amount'] as num?)?.toDouble() ?? 0) / 100; // Most use cents
-      final webhookStatus = dataObj['status'] as String?;
+      // Provider-specific field mapping
+      final String? externalId;
+      double amount = 0;
+      String? webhookStatus;
+
+      switch (provider.toLowerCase()) {
+        case 'stripe':
+          // Stripe fields
+          externalId =
+              dataObj['id'] as String? ?? dataObj['payment_intent'] as String?;
+          amount =
+              ((dataObj['amount'] as num?)?.toDouble() ?? 0) / 100; // Stripe uses cents
+          webhookStatus = dataObj['status'] as String?;
+          break;
+
+        case 'paypal':
+          // PayPal fields: id, amount (total), status
+          externalId = dataObj['id'] as String?;
+          // PayPal amount is in dollars, not cents
+          amount = (dataObj['amount'] as num?)?.toDouble() ?? 0;
+          webhookStatus = dataObj['status'] as String?;
+          break;
+
+        default:
+          // Common fields across unknown providers
+          externalId =
+              dataObj['id'] as String? ?? dataObj['payment_intent'] as String?;
+          amount =
+              ((dataObj['amount'] as num?)?.toDouble() ?? 0) / 100; // Most use cents
+          webhookStatus = dataObj['status'] as String?;
+          break;
+      }
 
       if (externalId == null) {
         return {
