@@ -108,14 +108,21 @@ class ProductsScreen extends ConsumerWidget {
     final TextEditingController descriptionController =
         TextEditingController();
     XFile? pickedImage;
+    double? imageFileSizeKB;
 
-    // Pick image
+    // Pick image (gallery or camera)
     pickedImage = await ImagePicker().pickImage(
       source: ImageSource.gallery,
       maxWidth: 1024,
       maxHeight: 1024,
       imageQuality: 85,
     );
+
+    // Calculate compressed file size for upload
+    if (pickedImage != null) {
+      final bytes = await pickedImage.readAsBytes();
+      imageFileSizeKB = (bytes.length / 1024).ceilToDouble();
+    }
 
     String? imageUrl;
 
@@ -131,7 +138,9 @@ class ProductsScreen extends ConsumerWidget {
             SupaConfig.imagesBucket, fileName);
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Image uploaded successfully')),
+          SnackBar(
+              content: Text('Image uploaded successfully ($imageFileSizeKB KB)'),
+              backgroundColor: Colors.green),
         );
       } catch (e) {
         if (!context.mounted) return;
@@ -143,16 +152,59 @@ class ProductsScreen extends ConsumerWidget {
       }
     }
 
-    // Show dialog
+    // Show dialog with image preview
     await showDialog(
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('Add Product'),
         content: SingleChildScrollView(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (pickedImage != null)
-                Image.file(File(pickedImage.path), height: 100),
+              if (pickedImage != null) ...[
+                Text(
+                  'Selected Image',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.grey,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                pickedImage!.path.endsWith('.jpg') || pickedImage!.path.endsWith('.jpeg')
+                    ? Image.file(
+                        File(pickedImage.path),
+                        height: 120,
+                        fit: BoxFit.cover,
+                      )
+                    : pickedImage!.path.endsWith('.png')
+                        ? Image.file(
+                            File(pickedImage.path),
+                            height: 120,
+                            fit: BoxFit.cover,
+                          )
+                        : const Icon(
+                            Icons.image,
+                            size: 80,
+                            color: Colors.grey,
+                          ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Max 2MB recommended',
+                  style: TextStyle(fontSize: 10, color: Colors.grey),
+                ),
+              ] else ...[
+                const Text(
+                  'No image selected',
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+                const SizedBox(height: 4),
+                const Icon(
+                  Icons.image,
+                  size: 40,
+                  color: Colors.grey,
+                ),
+              ],
               const SizedBox(height: 16),
               TextFormField(
                 controller: nameController,

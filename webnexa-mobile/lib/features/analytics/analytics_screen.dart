@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:math' show max;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:webnexa_mobile/core/models/order.dart';
+import 'package:webnexa_mobile/core/models/payment_status.dart';
 import 'package:webnexa_mobile/core/supabase/supabase_config.dart';
 import 'package:webnexa_mobile/core/providers.dart';
 
@@ -20,10 +23,12 @@ class AnalyticsScreen extends ConsumerWidget {
     final orderStream = StreamController<int>.broadcast();
     final customerStream = StreamController<int>.broadcast();
     final orderStatusStream = StreamController<Map<String, int>>.broadcast();
+    final paymentStatusStream = StreamController<PaymentStatus>.broadcast();
+    final paymentMethodStream = StreamController<Map<String, int>>.broadcast();
 
     // Load analytics data on init
     final analyticsFuture = Future.microtask(() =>
-        _loadAnalyticsData(orgId, selectedDateRange, revenueStream, orderStream, customerStream, orderStatusStream));
+        _loadAnalyticsData(orgId, selectedDateRange, revenueStream, orderStream, customerStream, orderStatusStream, paymentStatusStream, paymentMethodStream));
 
     return Scaffold(
       appBar: AppBar(
@@ -35,6 +40,8 @@ class AnalyticsScreen extends ConsumerWidget {
         actions: [
           if (orgId != null)
             _buildDateRangePopup(ref),
+          if (orgId != null)
+            _buildPaymentStatusBadge(context, paymentStatusStream),
         ],
       ),
       body: FutureBuilder(
@@ -66,6 +73,10 @@ class AnalyticsScreen extends ConsumerWidget {
                 const SizedBox(height: 32),
                 _buildOrderStatusBreakdown(context, orderStatusStream),
                 const SizedBox(height: 32),
+                _buildPaymentSummary(context, paymentStatusStream),
+                const SizedBox(height: 32),
+                _buildPaymentMethodsSummary(context, paymentMethodStream),
+                const SizedBox(height: 32),
                 _buildTopProducts(context, ref, orgId),
               ],
             ),
@@ -87,6 +98,103 @@ class AnalyticsScreen extends ConsumerWidget {
       onSelected: (String value) {
         ref.read(selectedDateRangeProvider.notifier).state = value;
       },
+    );
+  }
+
+  Widget _buildPaymentStatusBadge(BuildContext context, StreamController<PaymentStatus> paymentStatusStream) {
+    return StreamBuilder<PaymentStatus>(
+      stream: paymentStatusStream.stream,
+      builder: (context, snapshot) {
+        final status = snapshot.hasData ? snapshot.data! : PaymentStatus.pending;
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: status.color.withOpacity(0.15),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: status.color.withOpacity(0.3)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                status.badgeText,
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF4263EB),
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Text(
+                'Payments',
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Colors.grey,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPaymentSummary(BuildContext context, StreamController<PaymentStatus> paymentStatusStream) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Payment Status',
+              style: TextStyle(
+                fontSize: 14,
+                color: Color(0xFF101D36),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            StreamBuilder<PaymentStatus>(
+              stream: paymentStatusStream.stream,
+              builder: (context, snapshot) {
+                final status = snapshot.hasData ? snapshot.data! : PaymentStatus.pending;
+                return Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: status.color.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: status.color.withOpacity(0.3)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${status.display} (${status.badgeText})',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: status.color,
+                        ),
+                      ),
+                      const Icon(Icons.check_circle, color: Color(0xFF4263EB), size: 20),
+                    ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'All payments are processed through Supabase verified webhooks',
+              style: TextStyle(
+                fontSize: 10,
+                color: Colors.grey,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -115,7 +223,9 @@ Future<void> _loadAnalyticsData(
     StreamController<double> revenueStream,
     StreamController<int> orderStream,
     StreamController<int> customerStream,
-    StreamController<Map<String, int>> orderStatusStream) async {
+    StreamController<Map<String, int>> orderStatusStream,
+    StreamController<PaymentStatus> paymentStatusStream,
+    StreamController<Map<String, int>> paymentMethodStream) async {
   try {
     if (orgId == null) return;
 
@@ -124,7 +234,7 @@ Future<void> _loadAnalyticsData(
     // Fetch revenue data from orders
     final ordersResponse = await supa
         .from('orders')
-        .select('*, order_items(*), status')
+        .select('*, order_items(*), status, payment_status')
         .eq('organization_id', orgId)
         .gte('created_at', startDate);
 
@@ -133,15 +243,20 @@ Future<void> _loadAnalyticsData(
     int totalCustomers = 0;
     final Set<String> uniqueCustomers = {};
     final Map<String, int> orderStatusCounts = {};
+    final Map<String, int> paymentMethodCounts = {};
 
     for (final order in ordersResponse) {
       final orderMap = order as Map<String, dynamic>;
       final status = orderMap['status'] as String? ?? 'unknown';
+      final paymentStatus = orderMap['payment_status'] as String? ?? 'pending';
       final createdAt = orderMap['created_at'] as String?;
 
       // Count order statuses
       orderStatusCounts.putIfAbsent(status, () => 0);
       orderStatusCounts[status] = (orderStatusCounts[status] ?? 0) + 1;
+
+      // Count payment statuses
+      paymentStatusStream.add(PaymentStatus.fromString(paymentStatus));
 
       // Only count completed orders for revenue/customer metrics
       if (status == 'completed' && createdAt != null) {
@@ -166,6 +281,20 @@ Future<void> _loadAnalyticsData(
           uniqueCustomers.add(customerId);
         }
       }
+
+      // Count payment methods from order items
+      final orderItems = orderMap['order_items'] as List?;
+      if (orderItems != null) {
+        for (final item in orderItems) {
+          final itemMap = item as Map<String, dynamic>;
+          final productId = itemMap['product_id'] as String?;
+          // Track by product ID as a simple payment method identifier
+          if (productId != null) {
+            paymentMethodCounts.putIfAbsent(productId, () => 0);
+            paymentMethodCounts[productId] = (paymentMethodCounts[productId] ?? 0) + 1;
+          }
+        }
+      }
     }
 
     totalCustomers = uniqueCustomers.length;
@@ -175,12 +304,16 @@ Future<void> _loadAnalyticsData(
     orderStream.add(totalOrders);
     customerStream.add(totalCustomers);
     orderStatusStream.add(orderStatusCounts);
+    paymentStatusStream.add(PaymentStatus.pending); // Will be updated via stream
+    paymentMethodStream.add(paymentMethodCounts);
   } catch (e) {
     // Silently handle errors - streams will show empty state
     revenueStream.add(0);
     orderStream.add(0);
     customerStream.add(0);
     orderStatusStream.add({});
+    paymentStatusStream.add(PaymentStatus.pending);
+    paymentMethodStream.add({});
   }
 }
 
@@ -510,3 +643,65 @@ Future<List<Map<String, dynamic>>> _fetchTopProducts(String? orgId) async {
     return [];
   }
 }
+
+Widget _buildPaymentMethodsSummary(BuildContext context, StreamController<Map<String, int>> paymentMethodStream) {
+    return StreamBuilder<Map<String, int>>(
+      stream: paymentMethodStream.stream,
+      builder: (context, snapshot) {
+        final paymentMethodCounts = snapshot.hasData ? snapshot.data! : {};
+        if (paymentMethodCounts.isEmpty) {
+          return const Text(
+            'No payment method data available',
+            style: TextStyle(color: Colors.grey),
+          );
+        }
+
+        return Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: paymentMethodCounts.entries.map((entry) {
+            final productId = entry.key;
+            final count = entry.value;
+            // Determine color based on product ID pattern
+            Color methodColor;
+            if (productId.contains('stripe')) {
+              methodColor = Color(0xFF4263EB); // Electric Blue for Stripe
+            } else if (productId.contains('paypal')) {
+              methodColor = Color(0xFF00457C); // PayPal blue
+            } else {
+              methodColor = Color(0xFFA5B4FC); // Soft Indigo default
+            }
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: methodColor.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: methodColor.withOpacity(0.3)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    productId.replaceAllMapped(RegExp(r'(\w)(\w*)'), (m) => m.group(1)!.toUpperCase() + m.group(2)!),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: methodColor,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '$count',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
+  }

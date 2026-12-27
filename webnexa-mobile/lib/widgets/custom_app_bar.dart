@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-class CustomAppBar extends PreferredSizeWidget {
+class CustomAppBar extends StatelessWidget {
   final String title;
   final List<Widget>? actions;
   final bool showBackButton;
@@ -8,15 +8,14 @@ class CustomAppBar extends PreferredSizeWidget {
   final Color? backgroundColor;
 
   const CustomAppBar({
-    super.key,
     required this.title,
     this.actions,
     this.showBackButton = false,
     this.onBack,
     this.backgroundColor,
+    super.key,
   });
 
-  @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 
   @override

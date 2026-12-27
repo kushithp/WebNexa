@@ -1,3 +1,6 @@
+import 'dart:ui';
+import 'package:meta/meta.dart';
+
 @immutable
 enum PaymentStatus {
   pending('pending'),
@@ -41,67 +44,21 @@ enum PaymentStatus {
   Color get color {
     switch (this) {
       case PaymentStatus.pending:
-        return Colors.orange;
+        return Color(0xFF4263EB); // Electric Blue
       case PaymentStatus.processing:
-        return Colors.blue;
+        return Color(0xFFA5B4FC); // Soft Indigo
       case PaymentStatus.confirmed:
-        return Colors.indigo;
+        return Color(0xFF101D36); // Midnight Navy
       case PaymentStatus.completed:
-        return Colors.green;
+        return Color(0xFF00C853); // Green accent
       case PaymentStatus.failed:
-        return Colors.red;
+        return Color(0xFFE0E0E0); // Soft Grey
       case PaymentStatus.refunded:
-        return Colors.orange;
+        return Color(0xFFFF9800); // Orange accent
       case PaymentStatus.cancelled:
-        return Colors.grey;
+        return Color(0xFF6B7280); // Text Grey
     }
   }
 
   String get badgeText => '${this}';
-}
-
-/// Order item model for line items within an order
-@immutable
-class OrderItem {
-  final String id;
-  final String orderId;
-  final String productId;
-  final String productName;
-  final double price;
-  final int quantity;
-  final String? imageUrl;
-
-  const OrderItem({
-    required this.id,
-    required this.orderId,
-    required this.productId,
-    required this.productName,
-    required this.price,
-    required this.quantity,
-    this.imageUrl,
-  });
-
-  factory OrderItem.fromMap(Map<String, dynamic> map) {
-    return OrderItem(
-      id: map['id'] as String,
-      orderId: map['order_id'] as String,
-      productId: map['product_id'] as String?,
-      productName: map['product_name'] as String? ?? '',
-      price: (map['price'] as num?)?.toDouble() ?? 0,
-      quantity: (map['quantity'] as num?)?.toInt() ?? 1,
-      imageUrl: map['image_url'] as String?,
-    );
-  }
-
-  Map<String, dynamic> toMap() {
-    return {
-      'id': id,
-      'order_id': orderId,
-      'product_id': productId,
-      'product_name': productName,
-      'price': price,
-      'quantity': quantity,
-      'image_url': imageUrl,
-    };
-  }
 }
