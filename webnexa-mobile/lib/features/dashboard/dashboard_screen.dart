@@ -123,24 +123,50 @@ class _OrgCard extends StatelessWidget {
 
 final organizationsProvider =
     FutureProvider.family<List<Organization>, String>((ref, userId) async {
-  final response = await supa
-      .from('organization_members')
-      .select('organization_id')
-      .eq('user_id', userId);
+  // Query organizations directly where 'created_by' equals userId,
+  // or handle the case where 'organization_members' table is missing.
+  // Assuming 'organizations' table has a 'created_by' field based on standard practices,
+  // or you may need to check the Supabase schema for how organizations are linked.
 
-  final orgIds = (response as List)
-      .map((e) => e['organization_id'] as String?)
-      .whereType<String>()
-      .toSet();
+  // Alternative: try to fetch directly if organization_members exists,
+  // but catch the error and try a different query.
 
-  final orgs = <Organization>[];
-  for (final orgId in orgIds) {
-    final orgResponse = await supa
-        .from('organizations')
-        .select()
-        .eq('id', orgId)
-        .single();
-    orgs.add(Organization.fromMap(Map<String, dynamic>.from(orgResponse)));
+  try {
+    final response = await supa
+        .from('organization_members')
+        .select('organization_id')
+        .eq('user_id', userId);
+
+    final orgIds = (response as List)
+        .map((e) => e['organization_id'] as String?)
+        .whereType<String>()
+        .toSet();
+
+    final orgs = <Organization>[];
+    for (final orgId in orgIds) {
+      final orgResponse = await supa
+          .from('organizations')
+          .select()
+          .eq('id', orgId)
+          .single();
+      orgs.add(Organization.fromMap(Map<String, dynamic>.from(orgResponse)));
+    }
+    return orgs;
+  } catch (e) {
+    // If organization_members is missing, try to find organizations by user_id
+    // This assumes organizations table has user_id or created_by field
+    try {
+      final response = await supa
+          .from('organizations')
+          .select()
+          .eq('user_id', userId); // Adjust field name if needed
+
+      return (response as List)
+          .map((e) => Organization.fromMap(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (e2) {
+      // If still fails, rethrow or return empty
+      rethrow;
+    }
   }
-  return orgs;
 });

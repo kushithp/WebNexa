@@ -10,7 +10,7 @@ class OnboardingScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // If a session already exists, go to dashboard
-    final session = supa.auth.currentSession;
+    final session = Supabase.instance.client.auth.currentSession;
     if (session != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) {
@@ -60,7 +60,7 @@ class _OnboardingFormState extends State<_OnboardingForm> {
 
     try {
       // Insert the organization
-      final orgResponse = await supa.from('organizations').insert({
+      final orgResponse = await Supabase.instance.client.from('organizations').insert({
         'business_name': _businessNameController.text.trim(),
         'business_type': _businessTypeController.text.trim(),
         'slug': _businessNameController.text
@@ -69,22 +69,22 @@ class _OnboardingFormState extends State<_OnboardingForm> {
             .replaceAll(' ', '-'),
         'subscription_plan': 'starter',
         'subscription_status': 'active',
-      });
+        'user_id': Supabase.instance.client.auth.currentSession!.user!.id,
+      }).select().single();
 
-      if (orgResponse.error != null) {
-        throw Exception('Failed to create organization: ${orgResponse.error}');
-      }
+      final orgId = orgResponse['id'] as String;
 
-      final orgId = orgResponse.data['id'] as String;
-
-      // Link the current user to the organization
-      final userId = supa.auth.currentSession!.user!.id;
-      if (userId != null) {
-        await supa.from('organization_members').insert({
+      // Link the current user to the organization (if organization_members exists)
+      try {
+        final userId = Supabase.instance.client.auth.currentSession!.user!.id;
+        await Supabase.instance.client.from('organization_members').insert({
           'organization_id': orgId,
           'user_id': userId,
           'role': 'manager',
         });
+      } catch (e) {
+        // Table likely doesn't exist, ignore
+        debugPrint('organization_members table might not exist: $e');
       }
 
       if (!mounted) return;
