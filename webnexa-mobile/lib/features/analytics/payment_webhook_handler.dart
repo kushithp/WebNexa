@@ -67,6 +67,9 @@ class PaymentWebhookHandler {
         case 'canceled':
           orderStatus = 'cancelled';
           break;
+        case 'refunded':
+          orderStatus = 'refunded';
+          break;
         default:
           orderStatus = 'pending';
       }
@@ -83,6 +86,31 @@ class PaymentWebhookHandler {
         'newPaymentStatus': status,
         'newOrderStatus': orderStatus,
         'amount': amount,
+      };
+    } catch (e) {
+      return {
+        'success': false,
+        'error': e.toString(),
+      };
+    }
+  }
+
+  /// Refund a payment by updating the order status to refunded
+  Future<Map<String, dynamic>> refundPayment({
+    required String paymentId,
+    required String orderId,
+  }) async {
+    try {
+      await _supa.from('orders').update({
+        'payment_status': PaymentStatus.refunded.value,
+        'status': 'refunded',
+        'updated_at': DateTime.now().toIso8601String(),
+      }).eq('id', orderId);
+
+      return {
+        'success': true,
+        'paymentId': paymentId,
+        'refunded': true,
       };
     } catch (e) {
       return {
